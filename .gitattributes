@@ -1,0 +1,3 @@
+# Keep generated and vector artwork out of textual diffs.
+*.pdf binary
+*.png binary
