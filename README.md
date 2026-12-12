@@ -3,100 +3,66 @@
   <h1><img src="assets/icon.png" alt="Charger Watts icon" height="40" valign="middle"> Charger Watts</h1>
 
   <p>
-    <img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS" />
-    <img src="https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=white" alt="Bash" />
+    <a href="https://www.apple.com/macos/"><img src="https://img.shields.io/badge/macOS-000000?logo=apple&logoColor=white" alt="macOS" /></a>
+    <a href="https://www.gnu.org/software/bash/"><img src="https://img.shields.io/badge/Bash-4EAA25?logo=gnubash&logoColor=white" alt="Bash" /></a>
+    <a href="https://developer.apple.com/library/archive/documentation/AppleScript/Conceptual/AppleScriptLangGuide/"><img src="https://img.shields.io/badge/AppleScript-555555?logo=apple&logoColor=white" alt="AppleScript" /></a>
+    <a href="https://developer.apple.com/library/archive/documentation/MacOSX/Conceptual/BPSystemStartup/Chapters/CreatingLaunchdJobs.html"><img src="https://img.shields.io/badge/launchd-555555" alt="launchd" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License" /></a>
   </p>
 
-  <p><strong>Plug in your Mac and get a notification with the actual charging wattage.</strong></p>
+  <p><strong>Plug in your Mac and get a notification with the actual charging wattage</strong></p>
+
+  <p>
+    <img width="725" alt="Charger Watts notification showing a 45 W USB-C charger" src="assets/screenshot.png" />
+  </p>
 
 </div>
 
-USB-C chargers can look identical while negotiating very different power. Charger Watts listens for a real battery-to-AC transition and tells you what the Mac is receiving once Power Delivery has settled.
+## About
 
-<p align="center">
-  <img src="assets/screenshot.png" alt="A Charger Watts notification showing a 45 W USB-C charger" />
-</p>
+USB-C charger labels show maximum output, but the power negotiated with a Mac
+can be lower or ramp up after connection. Charger Watts watches that
+negotiation and reports the resulting wattage, voltage, and current in a
+macOS notification.
 
-It is a small per-user LaunchAgent: no Homebrew, no dependencies, no menu-bar process and no polling loop while nothing changes.
-
-## Install
-
-Requires macOS. Clone the repository and run:
-
-```bash
-git clone https://github.com/alarcia/charger-watts.git
-cd charger-watts
-./install.sh
-```
-
-The installer copies the runtime into `~/Library/Application Support/charger-watts`, registers `dev.alarcia.charger-watts`, and sends a test notification. You can move or delete the clone afterwards.
-
-When macOS asks for permission, allow notifications from **Charger Watts**. If the test arrives only in Notification Centre, go to **System Settings → Notifications → Charger Watts** and select Banners or Alerts.
+A per-user background watcher reacts to a change from battery to AC power.
+The project has no menu bar interface or recurring polling loop.
 
 ## How it works
 
-`pmset -g pslog` emits power-source changes, so the watcher blocks on that stream instead of waking up to poll. On connection it reads `AdapterDetails` from `AppleSmartBattery` in IORegistry.
+- `pmset -g pslog` provides a stream of power source changes, so the watcher
+  can wait for events while idle.
 
-USB-C Power Delivery frequently ramps up in stages. The script samples every 200 ms until it sees the same non-zero wattage twice (up to five seconds), avoiding an early 15 W notification from a 96 W adapter. If a third-party charger does not expose `Watts`, it derives the value from voltage × current.
+- After connection, the script samples adapter readings every 200 ms until
+  it sees the same non-zero wattage twice, or five seconds pass.
 
-Notifications only fire on a real battery → AC change. A charger already attached at login, or after waking the Mac with the cable still connected, stays quiet.
+- It reads adapter details from IORegistry and calculates watts from voltage
+  and current when the adapter does not report watts directly.
 
-## Commands
+- Notifications fire on a battery-to-AC transition. A charger already
+  connected at login or wake does not trigger one.
 
-| Command | Description |
-| --- | --- |
-| `./charger-watts.sh status` | Print the current adapter details. |
-| `./charger-watts.sh notify` | Send a notification for the adapter connected now. |
-| `./charger-watts.sh watch` | Run the watcher in the foreground. |
-| `./charger-watts.sh build` | Rebuild the notification app and icon. |
+- A small AppleScript applet posts notifications with the Charger Watts icon.
 
-```console
-$ ./charger-watts.sh status
-Charger:      connected
-Watts:        20 W
-Voltage:      12,0 V
-Current:      1,67 A
-Name:         unknown
-Manufacturer: unknown
-Kind:         pd charger
-```
+## Stack
 
-## Configuration
+- **Bash 3.2** uses the shell included with macOS and keeps the watcher free
+  of third-party runtime dependencies.
 
-Notifications are silent by default because macOS already chimes when a charger is connected. To add a sound, set `CHARGER_WATTS_SOUND` to a name from `/System/Library/Sounds` before running the script manually, or edit the installed script and restart the agent:
+- **`pmset` and IORegistry** provide power events and adapter readings
+  without periodic polling.
 
-```bash
-# ~/Library/Application Support/charger-watts/charger-watts.sh
-SOUND="${CHARGER_WATTS_SOUND:-Glass}"
+- **`launchd`** starts the per-user watcher at login and keeps it running in
+  the background.
 
-launchctl kickstart -k "gui/$(id -u)/dev.alarcia.charger-watts"
-```
+- **AppleScript** lets a locally compiled notification app use the project
+  icon instead of the Script Editor icon.
 
-The notification copy is kept in the `TXT_*` variables at the top of that same file (Spanish by default). Run `./install.sh` again after changing the repository copy.
+## How it was built
 
-The small notification app is built locally so alerts use the charger icon rather than the Script Editor icon. Replace `assets/icon.pdf` with a 1024 × 1024 PDF and run `./charger-watts.sh build` to regenerate it.
-
-## Troubleshooting
-
-```bash
-# Is it loaded?
-launchctl print "gui/$(id -u)/dev.alarcia.charger-watts"
-
-# Follow its log.
-tail -f ~/Library/Logs/charger-watts.log
-
-# Restart after editing the installed script.
-launchctl kickstart -k "gui/$(id -u)/dev.alarcia.charger-watts"
-```
-
-## Uninstall
-
-```bash
-./uninstall.sh
-```
-
-This removes the LaunchAgent and installed runtime. The log at `~/Library/Logs/charger-watts.log` is kept.
+Design, architecture, feature decisions, code review and testing are not
+delegated. AI coding agents write most of the implementation, working from
+those decisions and the rules in [AGENTS.md](AGENTS.md).
 
 ---
 
